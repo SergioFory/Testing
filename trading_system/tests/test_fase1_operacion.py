@@ -339,6 +339,32 @@ def test_gateio_loads_only_swap_markets():
     assert ex.options["fetchMarkets"]["types"] == ["swap"]
 
 
+def test_gateio_load_markets_does_not_need_spot_currencies(monkeypatch):
+    """2026-12-20: GET /spot/currencies falló 3 veces y BTC se saltó el ciclo,
+    aunque esa lista no se usa para las velas de perpetuos. load_markets ya no
+    la pide (sin red: fetch_currencies explota si se llama)."""
+    import data.fetchers.binance_fetcher as bf
+    if not bf.HAS_CCXT:
+        pytest.skip("ccxt no instalado")
+    ex = bf._gateio_exchange()
+    assert ex.has["fetchCurrencies"] is False
+
+    def _boom(*a, **k):
+        raise AssertionError("no debe pedir /spot/currencies")
+    monkeypatch.setattr(ex, "fetch_currencies", _boom)
+    monkeypatch.setattr(ex, "fetch_markets", lambda params={}: [])
+    ex.load_markets()
+    # Una instancia nueva tampoco hereda nada de la anterior.
+    assert bf._gateio_exchange().has["fetchCurrencies"] is False
+    assert ccxt_gate_default_has_currencies()
+
+
+def ccxt_gate_default_has_currencies() -> bool:
+    """El cambio es por instancia: la clase ccxt.gate sigue intacta."""
+    import ccxt
+    return ccxt.gate().has["fetchCurrencies"] is True
+
+
 def test_ohlcv_copy_failure_is_not_fatal(temp_db, monkeypatch):
     import main
     import data.database as db

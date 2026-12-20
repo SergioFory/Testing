@@ -63,9 +63,16 @@ def _gateio_exchange():
     # también spot, futuros y opciones (6.746 mercados) en cada instancia: medido
     # en el sandbox, 17,6 s y ~70 MB de Python por carga, dos veces por activo y
     # ciclo. Solo swap: 1.052 mercados, 3,4 s y ~30 MB. Las velas son las mismas.
-    return ccxt.gate({"options": {"defaultType": "swap",
-                                  "fetchMarkets": {"types": ["swap"]}},
-                      "enableRateLimit": True})
+    ex = ccxt.gate({"options": {"defaultType": "swap",
+                                "fetchMarkets": {"types": ["swap"]}},
+                    "enableRateLimit": True})
+    # Sin la lista de monedas del spot (GET /spot/currencies): load_markets la pide
+    # antes que los contratos aunque solo se usen perpetuos. No interviene en las
+    # velas (medido: mismas velas, mismo market BTC_USDT) y era una petición más
+    # que podía fallar: el 2026-12-20 22:20 UTC el ciclo de BTC se saltó porque esa
+    # petición falló 3 veces seguidas.
+    ex.has["fetchCurrencies"] = False
+    return ex
 
 
 def _fetch_ohlcv_from(exchange, symbol: str, timeframe: str, days: int,
